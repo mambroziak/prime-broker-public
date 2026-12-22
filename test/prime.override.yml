@@ -1,0 +1,18 @@
+services:
+  caddy:
+    ports: !reset []
+    environment:
+      SSL_CERT_FILE: /test/corp-ca.crt
+    volumes:
+      - ${TMP_DIR}:/test:ro
+    networks:
+      default: {}
+      wan:
+        aliases:
+          - broker-acme.hub.test
+          - jira-acme.hub.test
+          - wiki-acme.hub.test
+          - git-acme.hub.test
+          - git-clone-acme.hub.test
+networks:
+  wan: { external: true, name: "${WAN}" }

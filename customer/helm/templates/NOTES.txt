@@ -1,0 +1,5 @@
+Prime Broker is starting. Check that it connected:
+
+  kubectl -n {{ .Release.Namespace }} logs deployment/{{ include "broker.name" . }}
+
+You should see "login to server success", then "start proxy success" for each system.

@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "broker.name" . }}
+  labels:
+    {{- include "broker.labels" . | nindent 4 }}
+data:
+  frpc.toml: |
+    {{- include "broker.config" . | nindent 4 }}

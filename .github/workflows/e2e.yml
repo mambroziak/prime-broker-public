@@ -1,0 +1,27 @@
+name: e2e
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        broker: [compose, helm]
+    steps:
+      - uses: actions/checkout@v4
+      - run: test/e2e.sh ${{ matrix.broker }}
+        env:
+          CADDY_IMAGE: public.ecr.aws/docker/library/caddy:2
+          PYTHON_IMAGE: public.ecr.aws/docker/library/python:3-alpine
+  chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: test/chart.sh

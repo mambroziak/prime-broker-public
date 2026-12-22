@@ -1,0 +1,138 @@
+# Prime Broker for Kubernetes, without Helm. See docs/install-kubernetes.md.
+# 1. Replace broker-acme.example.com (twice), jira.example.com and wiki.example.com with your own hostnames.
+#    For GitHub Enterprise Server, replace api.github.com and github.com too.
+# 2. Delete the [[proxies]] block of any system Prime shouldn't reach.
+# Generated from the Helm chart by test/chart.sh.
+---
+# Nothing needs to connect to the broker, so refuse all inbound traffic.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prime-broker
+  labels:
+    app.kubernetes.io/name: prime-broker
+    app.kubernetes.io/instance: prime-broker
+    app.kubernetes.io/version: "v0.72.1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: prime-broker
+      app.kubernetes.io/instance: prime-broker
+  policyTypes: [Ingress]
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prime-broker
+  labels:
+    app.kubernetes.io/name: prime-broker
+    app.kubernetes.io/instance: prime-broker
+    app.kubernetes.io/version: "v0.72.1"
+data:
+  frpc.toml: |
+    # The broker can only reach the addresses listed in this file.
+    serverAddr = "broker-acme.example.com"
+    serverPort = 443
+    loginFailExit = false
+    
+    auth.method = "token"
+    auth.token = "{{ .Envs.BROKER_TOKEN }}"
+    auth.additionalScopes = ["HeartBeats", "NewWorkConns"]
+    
+    transport.protocol = "wss"
+    transport.heartbeatInterval = 30
+    transport.tls.serverName = "broker-acme.example.com"
+    transport.tls.useSystemCa = true   # verify the hub's certificate; frp skips this by default
+    
+    [[proxies]]
+    name = "jira"
+    type = "tcp"
+    localIP = "jira.example.com"
+    localPort = 443
+    remotePort = 9001
+    
+    [[proxies]]
+    name = "confluence"
+    type = "tcp"
+    localIP = "wiki.example.com"
+    localPort = 443
+    remotePort = 9002
+    
+    [[proxies]]
+    name = "github-api"
+    type = "tcp"
+    localIP = "api.github.com"
+    localPort = 443
+    remotePort = 9003
+    
+    [[proxies]]
+    name = "github-clone"
+    type = "tcp"
+    localIP = "github.com"
+    localPort = 443
+    remotePort = 9004
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prime-broker
+  labels:
+    app.kubernetes.io/name: prime-broker
+    app.kubernetes.io/instance: prime-broker
+    app.kubernetes.io/version: "v0.72.1"
+spec:
+  # Prime's hub accepts one broker at a time: keep one replica, and stop the old pod before starting a new one.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prime-broker
+      app.kubernetes.io/instance: prime-broker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: prime-broker
+        app.kubernetes.io/instance: prime-broker
+        app.kubernetes.io/version: "v0.72.1"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsGroup: 65534
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: broker
+          image: "ghcr.io/fatedier/frpc:v0.72.1"
+          imagePullPolicy: IfNotPresent
+          args: ["-c", "/etc/frp/frpc.toml"]
+          env:
+            - name: BROKER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: prime-broker-token
+                  key: BROKER_TOKEN
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/frp
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: prime-broker

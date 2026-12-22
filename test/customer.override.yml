@@ -1,0 +1,19 @@
+services:
+  broker:
+    environment:
+      SSL_CERT_FILE: /test/hub-ca.crt
+    volumes:
+      - ${TMP_DIR}:/test:ro
+    networks: [wan, corp]
+  mock:
+    image: ${PYTHON_IMAGE:-python:3-alpine}
+    command: ["python", "/mock.py"]
+    volumes:
+      - ./../test/mock.py:/mock.py:ro
+      - ${TMP_DIR}:/test:ro
+    networks:
+      corp:
+        aliases: [jira.corp.test, wiki.corp.test, ghe.corp.test]
+networks:
+  wan: { external: true, name: "${WAN}" }
+  corp: { internal: true }

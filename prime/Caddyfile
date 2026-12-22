@@ -1,0 +1,35 @@
+# Forwards Prime's request to one system, with its real hostname and a verified certificate.
+(system) {
+	@outsider not remote_ip {$PRIME_SOURCE_CIDR}
+	respond @outsider 403
+	reverse_proxy https://hub:{args[0]} {
+		header_up Host {args[1]}
+		transport http {
+			tls_server_name {args[1]}
+		}
+	}
+}
+
+# The customer's broker dials in here.
+broker-{$CUSTOMER}.{$DOMAIN} {
+	handle /~!frp {
+		reverse_proxy hub:7000
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Proxy URLs to enter in Prime.
+jira-{$CUSTOMER}.{$DOMAIN} {
+	import system 9001 {$JIRA_HOST}
+}
+wiki-{$CUSTOMER}.{$DOMAIN} {
+	import system 9002 {$CONFLUENCE_HOST}
+}
+git-{$CUSTOMER}.{$DOMAIN} {
+	import system 9003 {$GITHUB_API_HOST}
+}
+git-clone-{$CUSTOMER}.{$DOMAIN} {
+	import system 9004 {$GITHUB_CLONE_HOST}
+}

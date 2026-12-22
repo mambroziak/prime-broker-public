@@ -1,0 +1,24 @@
+# Runs on Prime infrastructure, one copy per customer.
+services:
+  hub:
+    image: ghcr.io/fatedier/frps:v0.72.1
+    restart: unless-stopped
+    command: ["-c", "/etc/frp/frps.toml"]
+    env_file: "${ENV_FILE:-.env}"
+    volumes:
+      - ./frps.toml:/etc/frp/frps.toml:ro
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # No published ports: only Caddy can reach it.
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11.9}
+    restart: unless-stopped
+    env_file: "${ENV_FILE:-.env}"
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+volumes:
+  caddy_data:

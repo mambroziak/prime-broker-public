@@ -1,0 +1,41 @@
+# The broker can only reach the addresses listed in this file.
+serverAddr = "{{ .Envs.BROKER_HOST }}"
+serverPort = 443
+loginFailExit = false
+
+auth.method = "token"
+auth.token = "{{ .Envs.BROKER_TOKEN }}"
+auth.additionalScopes = ["HeartBeats", "NewWorkConns"]
+
+transport.protocol = "wss"
+transport.heartbeatInterval = 30
+transport.tls.serverName = "{{ .Envs.BROKER_HOST }}"
+transport.tls.useSystemCa = true   # verify the hub's certificate; frp skips this by default
+
+[[proxies]]
+name = "jira"
+type = "tcp"
+localIP = "{{ .Envs.JIRA_HOST }}"
+localPort = 443
+remotePort = 9001
+
+[[proxies]]
+name = "confluence"
+type = "tcp"
+localIP = "{{ .Envs.CONFLUENCE_HOST }}"
+localPort = 443
+remotePort = 9002
+
+[[proxies]]
+name = "github-api"
+type = "tcp"
+localIP = "{{ .Envs.GITHUB_API_HOST }}"
+localPort = 443
+remotePort = 9003
+
+[[proxies]]
+name = "github-clone"
+type = "tcp"
+localIP = "{{ .Envs.GITHUB_CLONE_HOST }}"
+localPort = 443
+remotePort = 9004

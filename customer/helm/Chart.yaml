@@ -1,0 +1,6 @@
+apiVersion: v2
+name: prime-broker
+description: Lets Prime reach your Jira, Confluence and GitHub over an outbound-only connection
+type: application
+version: 0.1.0
+appVersion: v0.72.1   # frpc version, used as the image tag

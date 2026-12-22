@@ -1,0 +1,7 @@
+bindPort = 7000
+auth.method = "token"
+auth.token = "{{ .Envs.BROKER_TOKEN }}"
+auth.additionalScopes = ["HeartBeats", "NewWorkConns"]
+allowPorts = [{ start = 9001, end = 9004 }]
+maxPortsPerClient = 4
+detailedErrorsToClient = false

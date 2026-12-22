@@ -1,0 +1,39 @@
+# Broker address from Prime. Hostname only, no https://
+brokerHost: ""
+
+# Kubernetes Secret that holds the connection token from Prime. Create it before you install.
+tokenSecret:
+  name: prime-broker-token
+  key: BROKER_TOKEN
+
+# Systems Prime can reach. Hostnames only, no https://
+# The broker can't connect to a system that is left empty.
+systems:
+  jira: ""         # such as acme.atlassian.net
+  confluence: ""   # on Atlassian Cloud, the same as jira
+  githubApi: ""    # api.github.com, or your GitHub Enterprise Server hostname
+  githubClone: ""  # github.com, or your GitHub Enterprise Server hostname
+
+image:
+  repository: ghcr.io/fatedier/frpc
+  tag: ""          # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 256Mi }
+
+# On OpenShift, set runAsUser and runAsGroup to null so the platform can assign them.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  seccompProfile: { type: RuntimeDefault }
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []
