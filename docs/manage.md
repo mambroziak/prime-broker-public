@@ -9,6 +9,8 @@ Run Docker Compose commands in the `customer/` folder, and Kubernetes commands f
 | Docker Compose | `docker compose logs --tail 50` |
 | Kubernetes | `kubectl -n prime-broker logs deployment/prime-broker --tail 50` |
 
+For a quick check, `docker compose ps` shows `healthy`, and `kubectl -n prime-broker get pods` shows `1/1`, while the broker has an open connection. The log has the detail.
+
 A connected broker's most recent messages include `login to server success` and `start proxy success`. The broker reconnects by itself after a network interruption, so earlier connection errors don't matter if these follow them.
 
 ## Change which systems Prime can reach

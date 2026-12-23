@@ -18,4 +18,12 @@ Only the web server, Caddy, is reachable from the internet. The tunnel service b
 3. Copy `.env.example` to `.env` and fill it in. Generate a new token for each customer with `openssl rand -hex 32`. The system hostnames must match the ones in the customer's `.env`.
 4. Run `docker compose up -d`.
 
+To apply a change to `Caddyfile`, run `docker compose restart caddy`. Caddy's control API is off.
+
 `PRIME_SOURCE_CIDR` is the address the hub accepts requests from, as Caddy sees it. Behind a load balancer, Caddy sees the load balancer's address instead, so the check in `Caddyfile` must be adapted first.
+
+## Logs
+
+`docker compose logs caddy` has one JSON line for each request, allowed or refused. It leaves out headers and anything after `?` in the address, because those can hold tokens or customer content. `docker compose logs hub` shows brokers connecting, and refused tokens.
+
+Each container keeps up to 500 MB of logs on the host and then deletes the oldest. Send them to a central log system if you need to keep them longer.

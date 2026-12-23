@@ -36,6 +36,6 @@ If outbound traffic must go through an HTTP proxy, talk to your Prime team befor
 
 ## Resources
 
-The broker uses about 10 MB of memory when idle. The Helm chart requests 50m CPU and 64 MiB of memory, with a limit of 256 MiB. It stores no data, so it needs no disk volume or backup.
+The broker uses about 10 MB of memory when idle. Its limit is 256 MiB on Docker Compose and Kubernetes. The Helm chart requests 50m CPU and 64 MiB. It stores no data, so it needs no disk volume or backup.
 
 **Next:** install on [Docker Compose](install-docker-compose.md) or [Kubernetes](install-kubernetes.md).

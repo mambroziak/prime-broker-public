@@ -1,0 +1,5 @@
+services:
+  broker:
+    image: prime-broker/frpc:dev
+    healthcheck:
+      test: ["CMD", "/usr/bin/check", "connected"]

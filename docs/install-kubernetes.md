@@ -58,7 +58,10 @@ If you sync secrets from a vault, have it create a secret with the same name and
 | `tokenSecret.name` | `prime-broker-token` | The secret that holds the token |
 | `tokenSecret.key` | `BROKER_TOKEN` | The key in that secret |
 | `image.repository`, `image.tag` | `ghcr.io/fatedier/frpc`, the chart's version | Change these to use your own registry |
+| `image.digest` | The digest of that version | Pins the exact image. If you change the tag, or your registry gives the image another digest, set the new one or `""`. |
+| `networkPolicy.egressPorts` | `[443]` | TCP ports the broker may connect to, besides DNS |
 | `imagePullSecrets` | `[]` | Credentials for a private registry |
+| `readinessCommand` | A check for an open connection | Change it only for an image without `grep`, such as the [minimal image](../images/README.md) |
 | `resources` | 50m CPU and 64 MiB requested, 256 MiB limit | Container resources |
 | `podSecurityContext` | Non-root user 65534 | On OpenShift, set `runAsUser` and `runAsGroup` to `null` |
 | `nodeSelector`, `tolerations`, `affinity` | Empty | Where the pod runs |
@@ -119,13 +122,12 @@ Look for these messages:
 | `login to server success` | The broker reached Prime and your token was accepted. |
 | `start proxy success`, once for each system | The route is open. This doesn't confirm that the system itself is reachable. |
 
-A pod that shows `Running` has started, but may not be connected. Always check the log.
+`kubectl -n prime-broker get pods` shows `1/1` under `READY` while the broker has an open connection. If it shows `Running` but `0/1`, the broker has started but isn't connected.
 
-To check that your cluster can reach a system, run this with your own hostname. Any HTTP status means it can.
+To check that the broker can reach a system, run this with your own hostname. `open` means it can.
 
 ```sh
-kubectl -n prime-broker run reach-test --rm -i --restart=Never --image=curlimages/curl -- \
-  -sS -o /dev/null -w '%{http_code}\n' https://jira.example.com
+kubectl -n prime-broker exec deployment/prime-broker -- nc -zv -w 5 jira.example.com 443
 ```
 
 If something doesn't match, see [Troubleshooting](troubleshooting.md).
@@ -136,8 +138,9 @@ If something doesn't match, see [Troubleshooting](troubleshooting.md).
 | --- | --- |
 | Deployment | One broker pod. It stays at one replica, because a hub accepts one broker at a time. |
 | ConfigMap | The broker's settings, including the only systems it can reach |
-| NetworkPolicy | Refuses all inbound traffic to the pod. Your cluster's network plugin must support network policies for it to take effect. |
+| ServiceAccount | The pod's own account, with no permissions and no token |
+| NetworkPolicy | Refuses all inbound traffic to the pod, and all outbound traffic except DNS and port 443. Your cluster's network plugin must support network policies for it to take effect. |
 
-The broker needs no Kubernetes permissions, and its pod has no service account token.
+The broker needs no Kubernetes permissions. [Security](security.md#cis-benchmarks) lists how it lines up with the CIS Benchmarks.
 
 **Next:** [connect Jira and Confluence](connect-atlassian.md) or [connect GitHub](connect-github.md).

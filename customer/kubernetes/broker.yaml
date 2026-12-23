@@ -4,7 +4,7 @@
 # 2. Delete the [[proxies]] block of any system Prime shouldn't reach.
 # Generated from the Helm chart by test/chart.sh.
 ---
-# Nothing needs to connect to the broker, so refuse all inbound traffic.
+# Refuse all inbound traffic. Allow outbound traffic only for DNS (5353 is OpenShift's DNS port) and on port 443.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -18,7 +18,26 @@ spec:
     matchLabels:
       app.kubernetes.io/name: prime-broker
       app.kubernetes.io/instance: prime-broker
-  policyTypes: [Ingress]
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+        - { protocol: UDP, port: 5353 }
+        - { protocol: TCP, port: 5353 }
+        - { protocol: TCP, port: 443 }
+
+---
+# The broker's own account, with no permissions and no token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prime-broker
+  labels:
+    app.kubernetes.io/name: prime-broker
+    app.kubernetes.io/instance: prime-broker
+    app.kubernetes.io/version: "v0.72.1"
+automountServiceAccountToken: false
 
 ---
 apiVersion: v1
@@ -37,7 +56,8 @@ data:
     loginFailExit = false
     
     auth.method = "token"
-    auth.token = "{{ .Envs.BROKER_TOKEN }}"
+    auth.tokenSource.type = "file"
+    auth.tokenSource.file.path = "/var/run/prime-broker/token"
     auth.additionalScopes = ["HeartBeats", "NewWorkConns"]
     
     transport.protocol = "wss"
@@ -98,6 +118,7 @@ spec:
         app.kubernetes.io/instance: prime-broker
         app.kubernetes.io/version: "v0.72.1"
     spec:
+      serviceAccountName: prime-broker
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
@@ -108,15 +129,14 @@ spec:
           type: RuntimeDefault
       containers:
         - name: broker
-          image: "ghcr.io/fatedier/frpc:v0.72.1"
+          image: "ghcr.io/fatedier/frpc:v0.72.1@sha256:3029c5c8e8bed962eecedcda1d31b42b2be09c056ca33178c2b0c91155d2b3b6"
           imagePullPolicy: IfNotPresent
           args: ["-c", "/etc/frp/frpc.toml"]
-          env:
-            - name: BROKER_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: prime-broker-token
-                  key: BROKER_TOKEN
+          # Ready while a connection is open. Looks at the kernel's list, so the broker needs no port of its own.
+          readinessProbe:
+            exec:
+              command: ["grep","-qs"," 01 ","/proc/net/tcp","/proc/net/tcp6"]
+            timeoutSeconds: 5
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -132,7 +152,16 @@ spec:
             - name: config
               mountPath: /etc/frp
               readOnly: true
+            - name: token
+              mountPath: /var/run/prime-broker
+              readOnly: true
       volumes:
         - name: config
           configMap:
             name: prime-broker
+        - name: token
+          secret:
+            secretName: prime-broker-token
+            items:
+              - key: BROKER_TOKEN
+                path: token

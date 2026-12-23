@@ -33,7 +33,8 @@ serverPort = 443
 loginFailExit = false
 
 auth.method = "token"
-auth.token = "{{ "{{ .Envs.BROKER_TOKEN }}" }}"
+auth.tokenSource.type = "file"
+auth.tokenSource.file.path = "/var/run/prime-broker/token"
 auth.additionalScopes = ["HeartBeats", "NewWorkConns"]
 
 transport.protocol = "wss"

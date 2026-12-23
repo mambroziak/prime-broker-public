@@ -1,0 +1,5 @@
+services:
+  hub:
+    image: prime-broker/frps:dev
+    healthcheck:
+      test: ["CMD", "/usr/bin/check", "listening", "7000"]

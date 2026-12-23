@@ -19,6 +19,7 @@ spec:
       annotations:
         checksum/config: {{ include "broker.config" . | sha256sum }}
     spec:
+      serviceAccountName: {{ include "broker.name" . }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
@@ -29,18 +30,18 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: broker
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["-c", "/etc/frp/frpc.toml"]
+          {{- with .Values.extraEnv }}
           env:
-            - name: BROKER_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.tokenSecret.name }}
-                  key: {{ .Values.tokenSecret.key }}
-            {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
-            {{- end }}
+          {{- end }}
+          # Ready while a connection is open. Looks at the kernel's list, so the broker needs no port of its own.
+          readinessProbe:
+            exec:
+              command: {{ toJson .Values.readinessCommand }}
+            timeoutSeconds: 5
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -52,6 +53,9 @@ spec:
             - name: config
               mountPath: /etc/frp
               readOnly: true
+            - name: token
+              mountPath: /var/run/prime-broker
+              readOnly: true
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -59,6 +63,12 @@ spec:
         - name: config
           configMap:
             name: {{ include "broker.name" . }}
+        - name: token
+          secret:
+            secretName: {{ .Values.tokenSecret.name }}
+            items:
+              - key: {{ .Values.tokenSecret.key }}
+                path: token
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

@@ -1,5 +1,21 @@
+{
+	# Caddy's control API isn't used. To apply a change to this file, restart Caddy.
+	admin off
+	persist_config off
+	# Leave out what could hold a secret or customer content: headers, and everything after "?" in the address.
+	log {
+		format filter {
+			wrap json
+			request>headers delete
+			resp_headers delete
+			request>uri regexp \?.* ""
+		}
+	}
+}
+
 # Forwards Prime's request to one system, with its real hostname and a verified certificate.
 (system) {
+	log
 	@outsider not remote_ip {$PRIME_SOURCE_CIDR}
 	respond @outsider 403
 	reverse_proxy https://hub:{args[0]} {
@@ -12,6 +28,7 @@
 
 # The customer's broker dials in here.
 broker-{$CUSTOMER}.{$DOMAIN} {
+	log
 	handle /~!frp {
 		reverse_proxy hub:7000
 	}

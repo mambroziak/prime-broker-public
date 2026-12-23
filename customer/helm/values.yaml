@@ -17,8 +17,12 @@ systems:
 image:
   repository: ghcr.io/fatedier/frpc
   tag: ""          # defaults to the chart's appVersion
+  # Pins the exact image. If you change the tag, or your registry gives the image another digest, set the new one or "".
+  digest: sha256:3029c5c8e8bed962eecedcda1d31b42b2be09c056ca33178c2b0c91155d2b3b6
   pullPolicy: IfNotPresent
 imagePullSecrets: []
+# Succeeds while the broker has an open connection. Change it only for an image without grep.
+readinessCommand: ["grep", "-qs", " 01 ", "/proc/net/tcp", "/proc/net/tcp6"]
 
 resources:
   requests: { cpu: 50m, memory: 64Mi }
@@ -30,6 +34,10 @@ podSecurityContext:
   runAsUser: 65534
   runAsGroup: 65534
   seccompProfile: { type: RuntimeDefault }
+
+# TCP ports the broker may connect to, besides DNS. Everything else is blocked.
+networkPolicy:
+  egressPorts: [443]
 
 nodeSelector: {}
 tolerations: []

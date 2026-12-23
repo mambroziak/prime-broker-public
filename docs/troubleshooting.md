@@ -39,8 +39,10 @@ If a system isn't mentioned in the log at all, it isn't in your settings. See [C
 
 | What you see | Likely cause and fix |
 | --- | --- |
-| The pod shows `CreateContainerConfigError` | The token secret is missing, or has the wrong name or key. [Create the token secret](install-kubernetes.md#create-the-token-secret). |
-| The pod shows `ImagePullBackOff` | The cluster can't download the image. Allow the registry addresses in [Firewall requirements](prepare.md#firewall-requirements), or use your own registry. |
+| The pod stays at `ContainerCreating`, and `kubectl describe pod` shows `FailedMount` for the volume `token` | The token secret is missing, or has the wrong name or key. [Create the token secret](install-kubernetes.md#create-the-token-secret). |
+| The pod shows `Running` but `0/1` ready | The broker isn't connected to Prime. See [The broker doesn't connect to Prime](#the-broker-doesnt-connect-to-prime). |
+| The pod shows `ImagePullBackOff` | The cluster can't download the image. Allow the registry addresses in [Firewall requirements](prepare.md#firewall-requirements), or use your own registry. If you use your own, check that `image.digest` matches the image there. |
+| Every connection times out, but works from other pods | The network policy allows only DNS and port 443. Add any other port you need to `networkPolicy.egressPorts`. |
 | `helm install` fails with a message about `values` | A setting is misspelled, or a hostname includes `https://`. The message names the setting. |
 
 ## Get help

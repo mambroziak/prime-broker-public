@@ -1,0 +1,71 @@
+# Checks the frp images for known vulnerabilities, and lists what each one contains (SBOM).
+# The hub's web server image, Caddy, isn't covered here. The maintainers scan it separately.
+name: images
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [frpc, frps]
+    env:
+      TRIVY: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with: { persist-credentials: false }
+      - name: Find the image this repository uses
+        run: |
+          image=$(grep -ohE "[a-z./]*${{ matrix.image }}:v?[0-9.]+@sha256:[0-9a-f]{64}" customer/docker-compose.yml prime/docker-compose.yml | sort -u)
+          [ "$(echo "$image" | wc -l)" = 1 ] && [ -n "$image" ]
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: List what it contains
+        run: docker run --rm "$TRIVY" image -q --image-src remote --format cyclonedx "$IMAGE" > sbom-${{ matrix.image }}.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom-${{ matrix.image }}.cdx.json
+      - name: Fail on serious vulnerabilities that have a fix
+        run: |
+          docker run --rm -v "$PWD/.github/trivyignore.yaml:/trivyignore.yaml:ro" "$TRIVY" image -q --image-src remote --scanners vuln \
+            --severity HIGH,CRITICAL --ignore-unfixed --ignorefile /trivyignore.yaml --show-suppressed --exit-code 1 "$IMAGE"
+  # The images built from images/. Fails on any known vulnerability above low severity, fixed or not.
+  minimal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TRIVY: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with: { persist-credentials: false }
+      - name: Check the programs against the Go vulnerability database
+        run: docker build --target scan images
+      - name: Build for both processor types
+        run: |
+          mkdir out
+          for arch in amd64 arm64; do for target in frpc frps; do
+            docker build -q --provenance=false --platform "linux/$arch" --target "$target" -t "prime-broker/$target:$arch" images
+            docker save "prime-broker/$target:$arch" -o "out/$target-$arch.tar"
+          done; done
+      - name: List what they contain
+        run: |
+          for image in frpc-amd64 frpc-arm64 frps-amd64 frps-arm64; do
+            docker run --rm -v "$PWD/out:/out:ro" "$TRIVY" image -q --input "/out/$image.tar" --format cyclonedx > "sbom-$image.cdx.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: sbom-minimal
+          path: sbom-*.cdx.json
+      - name: Scan the images
+        run: |
+          for image in frpc-amd64 frpc-arm64 frps-amd64 frps-arm64; do
+            docker run --rm -v "$PWD/out:/out:ro" "$TRIVY" image --input "/out/$image.tar" --scanners vuln --severity UNKNOWN,MEDIUM,HIGH,CRITICAL --exit-code 1
+          done

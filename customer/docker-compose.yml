@@ -1,7 +1,7 @@
 # Runs inside the customer network. Outbound 443 only; no ports are published.
 services:
   broker:
-    image: ghcr.io/fatedier/frpc:v0.72.1
+    image: ghcr.io/fatedier/frpc:v0.72.1@sha256:3029c5c8e8bed962eecedcda1d31b42b2be09c056ca33178c2b0c91155d2b3b6
     restart: unless-stopped
     command: ["-c", "/etc/frp/frpc.toml"]
     env_file: "${ENV_FILE:-.env}"
@@ -11,3 +11,12 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpu_shares: 512
+    pids_limit: 200
+    healthcheck:   # healthy while a connection is open; looks at the kernel's list, so no port is needed
+      test: ["CMD", "grep", "-qs", " 01 ", "/proc/net/tcp", "/proc/net/tcp6"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

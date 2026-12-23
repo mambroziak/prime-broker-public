@@ -14,11 +14,16 @@ norm() { sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d'; }
 helm lint --strict "$CHART" "${ALL[@]}" >/dev/null || fail "chart lints"
 pass "chart lints"
 
-want=$(sed -e 's/{{ .Envs.BROKER_HOST }}/broker-acme.example.com/' -e 's/{{ .Envs.JIRA_HOST }}/jira.example.com/' -e 's/{{ .Envs.CONFLUENCE_HOST }}/wiki.example.com/' \
+# The one intended difference: Kubernetes mounts the token as a file.
+want=$(sed -e 's|^auth.token = .*|auth.tokenSource.type = "file"\nauth.tokenSource.file.path = "/var/run/prime-broker/token"|' -e 's/{{ .Envs.BROKER_HOST }}/broker-acme.example.com/' -e 's/{{ .Envs.JIRA_HOST }}/jira.example.com/' -e 's/{{ .Envs.CONFLUENCE_HOST }}/wiki.example.com/' \
   -e 's/{{ .Envs.GITHUB_API_HOST }}/api.github.com/' -e 's/{{ .Envs.GITHUB_CLONE_HOST }}/github.com/' "$ROOT/customer/frpc.toml" | norm)
 got=$(render "${ALL[@]}" | config | norm)
 [ -n "$got" ] && [ "$want" = "$got" ] || fail "chart and frpc.toml have the same settings" "$(diff <(echo "$want") <(echo "$got") || true)"
 pass "chart and frpc.toml have the same settings"
+
+image=$(awk '$1=="image:"{print $2}' "$ROOT/customer/docker-compose.yml")
+render "${ALL[@]}" | grep -qF "image: \"$image\"" || fail "chart and docker-compose.yml use the same image" "$image"
+pass "chart and docker-compose.yml use the same image"
 
 one=$(render --set brokerHost=broker-acme.example.com --set systems.jira=jira.example.com | config | grep -E '^(name|localIP)')
 [ "$one" = $'name = "jira"\nlocalIP = "jira.example.com"' ] || fail "only the systems you set are reachable" "$one"

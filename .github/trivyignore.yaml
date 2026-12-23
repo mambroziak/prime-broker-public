@@ -1,0 +1,6 @@
+# Known vulnerabilities accepted for a limited time, because no published image has the fix yet.
+# After expired_at, the scan fails on them again.
+vulnerabilities:
+  - id: CVE-2026-124747
+    statement: BusyBox wget, resuming FTP downloads. In the images' base system; frp doesn't use it.
+    expired_at: 2027-01-21
