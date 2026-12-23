@@ -13,7 +13,8 @@ ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOFLAGS="-trimpath -mod=read
 RUN cd /src/frp \
  && go build -ldflags "-s -w" -tags frpc,noweb,timetzdata -o /out/frpc ./cmd/frpc \
  && go build -ldflags "-s -w" -tags frps,noweb,timetzdata -o /out/frps ./cmd/frps \
- && cd /src/check && go vet . && go build -ldflags "-s -w" -o /out/check .
+ && cd /src/check && go vet . && GOOS= GOARCH= go test . \
+ && go build -ldflags "-s -w" -o /out/check .
 
 FROM --platform=$BUILDPLATFORM build AS scan
 RUN GOOS= GOARCH= GOBIN=/usr/local/bin go install golang.org/x/vuln/cmd/govulncheck@v1.11.0

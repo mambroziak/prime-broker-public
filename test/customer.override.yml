@@ -6,10 +6,9 @@ services:
       - ${TMP_DIR}:/test:ro
     networks: [wan, corp]
   mock:
-    image: ${PYTHON_IMAGE:-python:3-alpine}
-    command: ["python", "/mock.py"]
+    image: ${MOCK_IMAGE}
+    pull_policy: never
     volumes:
-      - ./../test/mock.py:/mock.py:ro
       - ${TMP_DIR}:/test:ro
     networks:
       corp:

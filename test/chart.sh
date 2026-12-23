@@ -34,6 +34,26 @@ refused "at least one system is required" "at least one hostname" --set brokerHo
 refused "https:// in a hostname refused" "systems/jira" "${ALL[@]}" --set systems.jira=https://jira.example.com
 refused "misspelled setting refused" "jria" "${ALL[@]}" --set systems.jria=jira.example.com
 
+refused "https:// in the broker address refused" "/brokerHost" "${ALL[@]}" --set brokerHost=https://broker-acme.example.com
+refused "a port that isn't one refused" "egressPorts" "${ALL[@]}" --set 'networkPolicy.egressPorts={99999}'
+refused "a cut-off image digest refused" "digest" "${ALL[@]}" --set image.digest=sha256:abc
+
+# has <what> <text> [helm arguments], and lacks: the rendered chart contains the text, or doesn't
+has() { local out; out=$(render "${ALL[@]}" "${@:3}") || fail "$1"; case "$out" in *"$2"*) pass "$1" ;; *) fail "$1" "$out" ;; esac; }
+lacks() { local out; out=$(render "${ALL[@]}" "${@:3}") || fail "$1"; case "$out" in *"$2"*) fail "$1" "$out" ;; *) pass "$1" ;; esac; }
+has "your own image, without a digest" 'image: "registry.example.com/frpc:dev"' --set image.repository=registry.example.com/frpc --set image.tag=dev --set image.digest=
+has "registry login" $'imagePullSecrets:\n        - name: my-registry' --set 'imagePullSecrets[0].name=my-registry'
+has "your own token Secret" $'secretName: my-secret\n            items:\n              - key: my-key\n                path: token' --set tokenSecret.name=my-secret --set tokenSecret.key=my-key
+lacks "the chart never creates a Secret" 'kind: Secret'
+has "your own health check" 'command: ["/usr/bin/check","connected"]' --set 'readinessCommand={/usr/bin/check,connected}'
+has "another outbound port" '{ protocol: TCP, port: 8443 }' --set 'networkPolicy.egressPorts={443,8443}'
+lacks "only port 443 by default" 'port: 8443'
+lacks "OpenShift can assign the user" 'runAsUser' --set podSecurityContext.runAsUser=null --set podSecurityContext.runAsGroup=null
+has "extra settings" $'env:\n            - name: TZ\n              value: UTC' --set 'extraEnv[0].name=TZ' --set 'extraEnv[0].value=UTC'
+sum() { render "${ALL[@]}" "$@" | awk '/checksum\/config:/{print $2}'; }
+[ -n "$(sum)" ] && [ "$(sum)" = "$(sum)" ] && [ "$(sum)" != "$(sum --set systems.jira=other.example.com)" ] || fail "a changed hostname restarts the broker"
+pass "a changed hostname restarts the broker"
+
 manifest() {
   cat <<'HEAD'
 # Prime Broker for Kubernetes, without Helm. See docs/install-kubernetes.md.

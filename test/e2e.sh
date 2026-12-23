@@ -16,7 +16,7 @@ case "$MODE-$IMAGES" in
   *) echo "usage: [IMAGES=minimal] test/e2e.sh [compose|helm]"; exit 2 ;;
 esac
 P="pbtest-$MODE"; [ "$IMAGES" = official ] || P="$P-$IMAGES"
-export TMP_DIR="$ROOT/test/.tmp/$P" WAN="$P-wan"
+export TMP_DIR="$ROOT/test/.tmp/$P" WAN="$P-wan" MOCK_IMAGE="prime-broker/mock:$P"
 export ENV_FILE="$TMP_DIR/env" CADDYFILE="$TMP_DIR/Caddyfile" KUBECONFIG="$TMP_DIR/kubeconfig"
 CURL_IMAGE="${CADDY_IMAGE:-caddy:2}"   # Alpine image that has wget
 
@@ -33,6 +33,7 @@ cleanup() {
   prime down -v --remove-orphans >/dev/null 2>&1 || true
   customer down -v --remove-orphans >/dev/null 2>&1 || true
   docker network rm "$WAN" >/dev/null 2>&1 || true
+  docker rmi "$MOCK_IMAGE" >/dev/null 2>&1 || true
 }
 finish() {
   code=$?
@@ -49,6 +50,15 @@ get() {
 }
 from_prime()   { get "$NET.200" "$@"; }
 from_outside() { get "$NET.201" "$@"; }
+# clone <token>: a real git clone of the mock's private repository from Prime's address, compared with the original
+clone() {
+  docker run --rm --network "$WAN" --ip "$NET.200" -v "$TMP_DIR:/test:ro" -e GIT_SSL_CAINFO=/test/hub-ca.crt -e GIT_TERMINAL_PROMPT=0 \
+    -e no_proxy='*' "$MOCK_IMAGE" sh -c 'git clone -q "https://x-access-token:$1@$2/acme/app.git" /tmp/app &&
+      git -C /tmp/app fsck --full 2>&1 && [ "$(git -C /tmp/app rev-parse HEAD)" = "$(git -C /repos/acme/app.git rev-parse HEAD)" ] &&
+      echo "$(git -C /tmp/app rev-list --count HEAD) commits"' sh "$1" git-clone-acme.hub.test 2>&1
+}
+# retry <command>: for steps that download images, which can fail for a moment
+retry() { for _ in 1 2 3; do "$@" && return 0; sleep 5; done; return 1; }
 pass() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; echo "${2:-}"; exit 1; }
 expect() { case "$3" in *"$2"*) pass "$1" ;; *) fail "$1" "$3" ;; esac; }
@@ -96,7 +106,7 @@ if [ "$MODE" = helm ]; then
       --set 'extraVolumeMounts[0].name=ca' --set 'extraVolumeMounts[0].mountPath=/test' ${IMAGE_VALUES[@]+"${IMAGE_VALUES[@]}"} >/dev/null
   }
   start_broker() {
-    customer up -d --quiet-pull mock
+    retry customer up -d --quiet-pull mock
     docker network connect "$WAN" "$P-control-plane"
     docker network connect "$P-customer_corp" "$P-control-plane"
     [ "$IMAGES" = official ] || kind load docker-image prime-broker/frpc:dev --name "$P" >/dev/null 2>&1
@@ -123,7 +133,7 @@ if [ "$MODE" = helm ]; then
     kubectl scale "deployment/$1" --replicas=0 >/dev/null
   }
 else
-  start_broker() { customer up -d --quiet-pull; }
+  start_broker() { retry customer up -d --quiet-pull; }
   broker_exec() { customer exec -T broker "$@"; }
   health_command() { docker inspect "$(customer ps -q broker)" --format '{{range .Config.Healthcheck.Test}}{{println .}}{{end}}' | sed -e 1d -e '/^$/d'; }
   # Run a program from another container inside the broker's network
@@ -159,9 +169,10 @@ if [ "$IMAGES" = minimal ]; then
   pass "images build, without a shell"
 fi
 
+retry docker build -q --provenance=false ${PYTHON_IMAGE:+--build-arg "PYTHON_IMAGE=$PYTHON_IMAGE"} -f "$ROOT/test/mock.Dockerfile" -t "$MOCK_IMAGE" "$ROOT/test" >/dev/null || fail "mock image builds"
 docker network create --subnet "$NET.0/24" "$WAN" >/dev/null
 if [ "$MODE" = helm ]; then kind create cluster --name "$P" --wait 120s >kind.log 2>&1 & KIND=$!; fi
-prime up -d --quiet-pull
+retry prime up -d --quiet-pull
 for _ in $(seq 1 30); do
   prime exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > hub-ca.crt 2>/dev/null && break; sleep 1
 done
@@ -177,6 +188,10 @@ for pair in jira:jira wiki:wiki git:ghe git-clone:ghe; do
   expect "${pair%%:*} route, real hostname and token passed on" "{\"host\": \"${pair##*:}.corp.test\", \"auth\": \"Bearer x\"}" "$out"
 done
 
+expect "POST request, with its body" '{"host": "jira.corp.test", "body": "{\"jql\": \"project = A\"}"}' \
+  "$(from_prime https://jira-acme.hub.test/rest/api/3/search --post-data '{"jql": "project = A"}')"
+expect "git clone of a private repository" "3 commits" "$(clone test-git-token || true)"
+expect "git clone with a wrong token refused" "Authentication failed" "$(clone wrong || true)"
 bytes=$(from_prime https://git-clone-acme.hub.test/big | wc -c | tr -d ' ')
 expect "200 MB download" 209715200 "$bytes"
 expect "request from outside Prime refused" 403 "$(from_outside https://jira-acme.hub.test/ || true)"

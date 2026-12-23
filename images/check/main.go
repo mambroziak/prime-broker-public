@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strconv"
@@ -21,9 +22,12 @@ const (
 	listen      = "0A"
 )
 
+// The kernel's lists of TCP sockets.
+var socketFiles = []string{"/proc/net/tcp", "/proc/net/tcp6"}
+
 // sockets calls match with the local port and state of each TCP socket until it returns true.
-func sockets(match func(port uint64, state string) bool) bool {
-	for _, file := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+func sockets(files []string, match func(port uint64, state string) bool) bool {
+	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
 			continue // no IPv6
@@ -43,34 +47,38 @@ func sockets(match func(port uint64, state string) bool) bool {
 	return false
 }
 
-func fail(code int, message string) {
-	fmt.Fprintln(os.Stderr, message)
-	os.Exit(code)
-}
-
-func main() {
-	args := os.Args[1:]
+// run does the check that args ask for and returns the exit code: 0 passed, 1 failed, 2 wrong arguments.
+func run(args, files []string, stdout, stderr io.Writer) int {
+	fail := func(code int, message string) int {
+		fmt.Fprintln(stderr, message)
+		return code
+	}
 	switch {
 	case len(args) == 1 && args[0] == "connected":
-		if !sockets(func(_ uint64, state string) bool { return state == established }) {
-			fail(1, "not connected")
+		if !sockets(files, func(_ uint64, state string) bool { return state == established }) {
+			return fail(1, "not connected")
 		}
 	case len(args) == 2 && args[0] == "listening":
 		want, err := strconv.ParseUint(args[1], 10, 16)
 		if err != nil {
-			fail(2, usage)
+			return fail(2, usage)
 		}
-		if !sockets(func(port uint64, state string) bool { return state == listen && port == want }) {
-			fail(1, "not listening on "+args[1])
+		if !sockets(files, func(port uint64, state string) bool { return state == listen && port == want }) {
+			return fail(1, "not listening on "+args[1])
 		}
 	case len(args) == 2 && args[0] == "reach":
 		conn, err := net.DialTimeout("tcp", args[1], 5*time.Second)
 		if err != nil {
-			fail(1, err.Error())
+			return fail(1, err.Error())
 		}
 		conn.Close()
-		fmt.Println("open")
+		fmt.Fprintln(stdout, "open")
 	default:
-		fail(2, usage)
+		return fail(2, usage)
 	}
+	return 0
+}
+
+func main() {
+	os.Exit(run(os.Args[1:], socketFiles, os.Stdout, os.Stderr))
 }
